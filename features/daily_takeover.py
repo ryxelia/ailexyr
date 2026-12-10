@@ -5,7 +5,7 @@ from os import environ, replace
 import random
 from typing import TypedDict, cast
 
-from discord import Forbidden, HTTPException, Member, Message, NotFound, Object, PermissionOverwrite, Role, TextChannel
+from discord import HTTPException, Member, Message, Object, PermissionOverwrite, Role, TextChannel
 from discord.ext.commands import Bot, Cog
 from discord.ext.tasks import loop
 
@@ -18,7 +18,7 @@ TAKEOVER_GUILD_ID: int = int(environ["TAKEOVER_GUILD_ID"])
 
 
 class TakeOverData(TypedDict):
-    last_takeover: float  # unix timestamp (ms)
+    last_takeover: float  # unix timestamp (seconds)
     eligible_users: list[int]  # user ids in list
 
 
@@ -107,7 +107,7 @@ class DailyTakeover(Cog):
                     or await guild.fetch_member(eligible_user)
                 )
                 break
-            except (Forbidden, HTTPException, NotFound):
+            except HTTPException:
                 continue
 
         channel = cast(TextChannel, (
