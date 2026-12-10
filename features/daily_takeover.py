@@ -30,6 +30,7 @@ def _is_role(target: object) -> bool:
 class DailyTakeover(Cog):
     def __init__(self, bot: Bot) -> None:
         self.bot: Bot = bot
+        self._data: TakeOverData | None = None
 
     async def cog_load(self) -> None:
         self.looper.start()
@@ -40,6 +41,7 @@ class DailyTakeover(Cog):
         return await super().cog_unload()
 
     def _write_takeover_data(self, data: TakeOverData) -> None:
+        self._data = data
         # write to a temp file and swap it in, so a crash mid-write can't corrupt the data
         tmp_path = f"{TAKEOVER_FILE_PATH}.tmp"
         with open(tmp_path, "w") as fp:
@@ -50,6 +52,10 @@ class DailyTakeover(Cog):
         replace(tmp_path, TAKEOVER_FILE_PATH)
 
     def _get_takeover_data(self) -> TakeOverData:
+        # only read the file once, after that the data lives in memory
+        if self._data is not None:
+            return self._data
+
         data: TakeOverData | None = None
         try:
             with open(TAKEOVER_FILE_PATH, "r") as fp:
@@ -70,6 +76,7 @@ class DailyTakeover(Cog):
             data = clean_data
             self._write_takeover_data(clean_data)
 
+        self._data = data
         return data
 
     async def _check_takeover(self) -> None:
@@ -90,9 +97,10 @@ class DailyTakeover(Cog):
             self.bot.get_guild(TAKEOVER_GUILD_ID)
             or await self.bot.fetch_guild(TAKEOVER_GUILD_ID)
         )
-        while len(data["eligible_users"]) > 0:
-            eligible_user = random.choice(data["eligible_users"])
-            data["eligible_users"].remove(eligible_user)
+        candidates = list(data["eligible_users"])
+        while len(candidates) > 0:
+            eligible_user = random.choice(candidates)
+            candidates.remove(eligible_user)
             try:
                 eligible_member = (
                     guild.get_member(eligible_user)
