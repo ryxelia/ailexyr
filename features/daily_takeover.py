@@ -1,7 +1,7 @@
 import datetime
 import json
 import logging
-from os import getenv, replace
+from os import environ, replace
 import random
 from typing import TypedDict, cast
 
@@ -12,9 +12,9 @@ from discord.ext.tasks import loop
 
 log = logging.getLogger(__name__)
 
-TAKEOVER_FILE_PATH: str = str(getenv("TAKEOVER_FILE_PATH"))
-TAKEOVER_CHANNEL_ID: int = int(str(getenv("TAKEOVER_CHANNEL_ID")))
-TAKEOVER_GUILD_ID: int = int(str(getenv("TAKEOVER_GUILD_ID")))
+TAKEOVER_FILE_PATH: str = environ["TAKEOVER_FILE_PATH"]
+TAKEOVER_CHANNEL_ID: int = int(environ["TAKEOVER_CHANNEL_ID"])
+TAKEOVER_GUILD_ID: int = int(environ["TAKEOVER_GUILD_ID"])
 
 
 class TakeOverData(TypedDict):
