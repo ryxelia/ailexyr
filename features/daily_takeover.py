@@ -1,6 +1,6 @@
 import datetime
 import json
-from os import getenv
+from os import getenv, replace
 import random
 from typing import TypedDict, cast
 
@@ -32,11 +32,14 @@ class DailyTakeover(Cog):
         return await super().cog_unload()
 
     def _write_takeover_data(self, data: TakeOverData) -> None:
-        with open(TAKEOVER_FILE_PATH, "w+") as fp:
+        # write to a temp file and swap it in, so a crash mid-write can't corrupt the data
+        tmp_path = f"{TAKEOVER_FILE_PATH}.tmp"
+        with open(tmp_path, "w") as fp:
             json.dump(
                 obj=data,
                 fp=fp,
             )
+        replace(tmp_path, TAKEOVER_FILE_PATH)
 
     def _get_takeover_data(self) -> TakeOverData:
         data: TakeOverData | None = None
