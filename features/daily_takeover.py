@@ -1,10 +1,10 @@
 import datetime
 import json
-from os import getenv
+from os import getenv, replace
 import random
 from typing import TypedDict, cast
 
-from discord import Forbidden, HTTPException, Member, Message, NotFound, PermissionOverwrite, TextChannel
+from discord import Forbidden, HTTPException, Member, Message, NotFound, Object, PermissionOverwrite, Role, TextChannel
 from discord.ext.commands import Bot, Cog
 from discord.ext.tasks import loop
 
@@ -17,6 +17,11 @@ TAKEOVER_GUILD_ID: int = int(str(getenv("TAKEOVER_GUILD_ID")))
 class TakeOverData(TypedDict):
     last_takeover: float  # unix timestamp (ms)
     eligible_users: list[int]  # user ids in list
+
+
+def _is_role(target: object) -> bool:
+    # uncached roles come back as Object(type=Role)
+    return isinstance(target, Role) or (isinstance(target, Object) and target.type is Role)
 
 
 class DailyTakeover(Cog):
@@ -32,11 +37,14 @@ class DailyTakeover(Cog):
         return await super().cog_unload()
 
     def _write_takeover_data(self, data: TakeOverData) -> None:
-        with open(TAKEOVER_FILE_PATH, "w+") as fp:
+        # write to a temp file and swap it in, so a crash mid-write can't corrupt the data
+        tmp_path = f"{TAKEOVER_FILE_PATH}.tmp"
+        with open(tmp_path, "w") as fp:
             json.dump(
                 obj=data,
                 fp=fp,
             )
+        replace(tmp_path, TAKEOVER_FILE_PATH)
 
     def _get_takeover_data(self) -> TakeOverData:
         data: TakeOverData | None = None
@@ -74,11 +82,6 @@ class DailyTakeover(Cog):
             return
 
         # time for new takeover
-        self._write_takeover_data(TakeOverData(
-            last_takeover=current_date.timestamp(),
-            eligible_users=[],
-        ))
-
         eligible_member: Member | None = None
         guild = (
             self.bot.get_guild(TAKEOVER_GUILD_ID)
@@ -96,30 +99,39 @@ class DailyTakeover(Cog):
             except (Forbidden, HTTPException, NotFound):
                 continue
 
-        if eligible_member is None:
-            return
-
         channel = cast(TextChannel, (
             self.bot.get_channel(TAKEOVER_CHANNEL_ID)
             or guild.get_channel(TAKEOVER_CHANNEL_ID)
             or await guild.fetch_channel(TAKEOVER_CHANNEL_ID)
         ))
 
-        await channel.edit(
-            sync_permissions=True,
-            overwrites={
-                guild.default_role: PermissionOverwrite(
-                    send_messages=False,
-                ),
-                eligible_member: PermissionOverwrite(
-                    send_messages=True,
-                    create_public_threads=True,
-                    send_polls=True,
-                ),
-            },
-        )
+        # keep the channel's role overwrites, drop member ones (yesterday's winner)
+        overwrites = {
+            target: overwrite
+            for target, overwrite in channel.overwrites.items()
+            if _is_role(target)
+        }
+        everyone = overwrites.get(guild.default_role, PermissionOverwrite())
+        everyone.update(send_messages=False)
+        overwrites[guild.default_role] = everyone
+        if eligible_member is not None:
+            overwrites[eligible_member] = PermissionOverwrite(
+                send_messages=True,
+                create_public_threads=True,
+                send_polls=True,
+            )
 
-        await channel.send(f"hello {eligible_member.mention}, you have access to this channel for twenty four (24) hours, enjoy.")
+        # always edit, so the channel gets locked even if nobody is eligible
+        await channel.edit(overwrites=overwrites)
+
+        if eligible_member is not None:
+            await channel.send(f"hello {eligible_member.mention}, you have access to this channel for twenty four (24) hours, enjoy.")
+
+        # only start the new day once the takeover went through, so a failure gets retried
+        self._write_takeover_data(TakeOverData(
+            last_takeover=current_date.timestamp(),
+            eligible_users=[],
+        ))
 
     @Cog.listener("on_message")
     async def on_message(self, message: Message) -> None:
