@@ -28,7 +28,6 @@ async def main() -> None:
         intents=Intents(
             guilds=True,
             guild_messages=True,
-            members=True,
         ),
         member_cache_flags=MemberCacheFlags.none(),
         chunk_guilds_at_startup=False,
