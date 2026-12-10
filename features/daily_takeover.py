@@ -136,7 +136,7 @@ class DailyTakeover(Cog):
         await channel.edit(overwrites=overwrites)
 
         if eligible_member is not None:
-            await channel.send(f"hello {eligible_member.mention}, you have access to this channel for twenty four (24) hours, enjoy.")
+            await channel.send(f"hello {eligible_member.mention}, you have access to this channel until midnight UTC, enjoy.")
 
         # only start the new day once the takeover went through, so a failure gets retried
         self._write_takeover_data(TakeOverData(
