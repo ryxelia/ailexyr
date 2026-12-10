@@ -2,6 +2,7 @@ import asyncio
 from os import getenv
 
 from discord import Intents, MemberCacheFlags
+from discord.utils import setup_logging
 from discord.ext.commands import Bot, when_mentioned
 from dotenv import load_dotenv
 
@@ -19,6 +20,7 @@ class Ailexyr(Bot):
 
 
 async def main() -> None:
+    setup_logging()
     assert BOT_TOKEN is not None
     bot = Ailexyr(
         command_prefix=when_mentioned,

@@ -1,5 +1,6 @@
 import datetime
 import json
+import logging
 from os import getenv, replace
 import random
 from typing import TypedDict, cast
@@ -8,6 +9,8 @@ from discord import Forbidden, HTTPException, Member, Message, NotFound, Object,
 from discord.ext.commands import Bot, Cog
 from discord.ext.tasks import loop
 
+
+log = logging.getLogger(__name__)
 
 TAKEOVER_FILE_PATH: str = str(getenv("TAKEOVER_FILE_PATH"))
 TAKEOVER_CHANNEL_ID: int = int(str(getenv("TAKEOVER_CHANNEL_ID")))
@@ -155,8 +158,8 @@ class DailyTakeover(Cog):
     async def looper(self) -> None:
         try:
             await self._check_takeover()
-        except Exception as e:
-            print(e)
+        except Exception:
+            log.exception("daily takeover check failed")
 
 async def setup(bot: Bot) -> None:
     await bot.add_cog(DailyTakeover(bot))
