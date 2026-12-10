@@ -1,0 +1,147 @@
+import datetime
+import json
+from os import getenv
+import random
+from typing import TypedDict, cast
+
+from discord import Forbidden, HTTPException, Member, Message, NotFound, PermissionOverwrite, TextChannel
+from discord.ext.commands import Bot, Cog
+from discord.ext.tasks import loop
+
+
+TAKEOVER_FILE_PATH: str = str(getenv("TAKEOVER_FILE_PATH"))
+TAKEOVER_CHANNEL_ID: int = int(str(getenv("TAKEOVER_CHANNEL_ID")))
+TAKEOVER_GUILD_ID: int = int(str(getenv("TAKEOVER_GUILD_ID")))
+
+
+class TakeOverData(TypedDict):
+    last_takeover: float  # unix timestamp (ms)
+    eligible_users: list[int]  # user ids in list
+
+
+class DailyTakeover(Cog):
+    def __init__(self, bot: Bot) -> None:
+        self.bot: Bot = bot
+
+    async def cog_load(self) -> None:
+        self.looper.start()
+        return await super().cog_load()
+
+    async def cog_unload(self) -> None:
+        self.looper.stop()
+        return await super().cog_unload()
+
+    def _write_takeover_data(self, data: TakeOverData) -> None:
+        with open(TAKEOVER_FILE_PATH, "w+") as fp:
+            json.dump(
+                obj=data,
+                fp=fp,
+            )
+
+    def _get_takeover_data(self) -> TakeOverData:
+        data: TakeOverData | None = None
+        try:
+            with open(TAKEOVER_FILE_PATH, "r") as fp:
+                try:
+                    data = json.load(fp)
+                except json.decoder.JSONDecodeError:
+                    pass
+        except FileNotFoundError:
+            pass
+
+        current_date = datetime.datetime.now(tz=datetime.timezone.utc)
+        clean_data = TakeOverData(
+            last_takeover=current_date.timestamp(),
+            eligible_users=[],
+        )
+
+        if data is None:
+            data = clean_data
+            self._write_takeover_data(clean_data)
+
+        return data
+
+    async def _check_takeover(self) -> None:
+        data = self._get_takeover_data()
+
+        current_date = datetime.datetime.now(tz=datetime.timezone.utc)
+        last_takeover_date = datetime.datetime.fromtimestamp(
+            timestamp=data["last_takeover"],
+            tz=datetime.timezone.utc,
+        )
+
+        if last_takeover_date.date() == current_date.date():
+            return
+
+        # time for new takeover
+        self._write_takeover_data(TakeOverData(
+            last_takeover=current_date.timestamp(),
+            eligible_users=[],
+        ))
+
+        eligible_member: Member | None = None
+        guild = (
+            self.bot.get_guild(TAKEOVER_GUILD_ID)
+            or await self.bot.fetch_guild(TAKEOVER_GUILD_ID)
+        )
+        while len(data["eligible_users"]) > 0:
+            eligible_user = random.choice(data["eligible_users"])
+            data["eligible_users"].remove(eligible_user)
+            try:
+                eligible_member = (
+                    guild.get_member(eligible_user)
+                    or await guild.fetch_member(eligible_user)
+                )
+                break
+            except (Forbidden, HTTPException, NotFound):
+                continue
+
+        if eligible_member is None:
+            return
+
+        channel = cast(TextChannel, (
+            self.bot.get_channel(TAKEOVER_CHANNEL_ID)
+            or guild.get_channel(TAKEOVER_CHANNEL_ID)
+            or await guild.fetch_channel(TAKEOVER_CHANNEL_ID)
+        ))
+
+        await channel.edit(
+            sync_permissions=True,
+            overwrites={
+                eligible_member: PermissionOverwrite(
+                    send_messages=True,
+                    create_public_threads=True,
+                    send_polls=True,
+                ),
+            },
+        )
+
+        await channel.send(f"hello {eligible_member.mention}, you have access to this channel for twenty four (24) hours, enjoy.")
+
+    @Cog.listener("on_message")
+    async def on_message(self, message: Message) -> None:
+        if not (
+            message.guild is not None
+            and message.guild.id == TAKEOVER_GUILD_ID
+            and message.channel.id != TAKEOVER_CHANNEL_ID
+            and not message.author.bot
+        ):
+            return
+
+        data = self._get_takeover_data()
+        if message.author.id in data["eligible_users"]:
+            return
+
+        data['eligible_users'].append(message.author.id)
+        self._write_takeover_data(data)
+
+
+    @loop(seconds=30)
+    async def looper(self) -> None:
+        try:
+            await self._check_takeover()
+        except Exception as e:
+            print(e)
+
+async def setup(bot: Bot) -> None:
+    await bot.add_cog(DailyTakeover(bot))
