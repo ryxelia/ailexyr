@@ -1,7 +1,8 @@
 import asyncio
-from os import getenv
+from os import environ
 
 from discord import Intents, MemberCacheFlags
+from discord.utils import setup_logging
 from discord.ext.commands import Bot, when_mentioned
 from dotenv import load_dotenv
 
@@ -9,7 +10,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
-BOT_TOKEN: str | None = getenv("BOT_TOKEN")
+BOT_TOKEN: str = environ["BOT_TOKEN"]
 
 
 class Ailexyr(Bot):
@@ -19,14 +20,13 @@ class Ailexyr(Bot):
 
 
 async def main() -> None:
-    assert BOT_TOKEN is not None
+    setup_logging()
     bot = Ailexyr(
         command_prefix=when_mentioned,
         help_command=None,
         intents=Intents(
             guilds=True,
             guild_messages=True,
-            members=True,
         ),
         member_cache_flags=MemberCacheFlags.none(),
         chunk_guilds_at_startup=False,
