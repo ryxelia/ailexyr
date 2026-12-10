@@ -161,5 +161,9 @@ class DailyTakeover(Cog):
         except Exception:
             log.exception("daily takeover check failed")
 
+    @looper.before_loop
+    async def before_looper(self) -> None:
+        await self.bot.wait_until_ready()
+
 async def setup(bot: Bot) -> None:
     await bot.add_cog(DailyTakeover(bot))
