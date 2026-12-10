@@ -108,6 +108,9 @@ class DailyTakeover(Cog):
         await channel.edit(
             sync_permissions=True,
             overwrites={
+                guild.default_role: PermissionOverwrite(
+                    send_messages=False,
+                ),
                 eligible_member: PermissionOverwrite(
                     send_messages=True,
                     create_public_threads=True,
