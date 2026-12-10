@@ -77,11 +77,6 @@ class DailyTakeover(Cog):
             return
 
         # time for new takeover
-        self._write_takeover_data(TakeOverData(
-            last_takeover=current_date.timestamp(),
-            eligible_users=[],
-        ))
-
         eligible_member: Member | None = None
         guild = (
             self.bot.get_guild(TAKEOVER_GUILD_ID)
@@ -125,6 +120,12 @@ class DailyTakeover(Cog):
 
         if eligible_member is not None:
             await channel.send(f"hello {eligible_member.mention}, you have access to this channel for twenty four (24) hours, enjoy.")
+
+        # only start the new day once the takeover went through, so a failure gets retried
+        self._write_takeover_data(TakeOverData(
+            last_takeover=current_date.timestamp(),
+            eligible_users=[],
+        ))
 
     @Cog.listener("on_message")
     async def on_message(self, message: Message) -> None:
