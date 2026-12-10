@@ -149,7 +149,10 @@ class DailyTakeover(Cog):
         if not (
             message.guild is not None
             and message.guild.id == TAKEOVER_GUILD_ID
-            and message.channel.id != TAKEOVER_CHANNEL_ID
+            and TAKEOVER_CHANNEL_ID not in (
+                message.channel.id,
+                getattr(message.channel, "parent_id", None),  # threads in the takeover channel
+            )
             and not message.author.bot
         ):
             return
