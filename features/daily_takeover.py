@@ -4,7 +4,7 @@ from os import getenv, replace
 import random
 from typing import TypedDict, cast
 
-from discord import Forbidden, HTTPException, Member, Message, NotFound, PermissionOverwrite, TextChannel
+from discord import Forbidden, HTTPException, Member, Message, NotFound, PermissionOverwrite, Role, TextChannel
 from discord.ext.commands import Bot, Cog
 from discord.ext.tasks import loop
 
@@ -99,30 +99,32 @@ class DailyTakeover(Cog):
             except (Forbidden, HTTPException, NotFound):
                 continue
 
-        if eligible_member is None:
-            return
-
         channel = cast(TextChannel, (
             self.bot.get_channel(TAKEOVER_CHANNEL_ID)
             or guild.get_channel(TAKEOVER_CHANNEL_ID)
             or await guild.fetch_channel(TAKEOVER_CHANNEL_ID)
         ))
 
+        overwrites: dict[Role | Member, PermissionOverwrite] = {
+            guild.default_role: PermissionOverwrite(
+                send_messages=False,
+            ),
+        }
+        if eligible_member is not None:
+            overwrites[eligible_member] = PermissionOverwrite(
+                send_messages=True,
+                create_public_threads=True,
+                send_polls=True,
+            )
+
+        # always edit, so the channel gets locked even if nobody is eligible
         await channel.edit(
             sync_permissions=True,
-            overwrites={
-                guild.default_role: PermissionOverwrite(
-                    send_messages=False,
-                ),
-                eligible_member: PermissionOverwrite(
-                    send_messages=True,
-                    create_public_threads=True,
-                    send_polls=True,
-                ),
-            },
+            overwrites=overwrites,
         )
 
-        await channel.send(f"hello {eligible_member.mention}, you have access to this channel for twenty four (24) hours, enjoy.")
+        if eligible_member is not None:
+            await channel.send(f"hello {eligible_member.mention}, you have access to this channel for twenty four (24) hours, enjoy.")
 
     @Cog.listener("on_message")
     async def on_message(self, message: Message) -> None:
