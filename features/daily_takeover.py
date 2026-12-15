@@ -15,11 +15,13 @@ log = logging.getLogger(__name__)
 TAKEOVER_FILE_PATH: str = environ["TAKEOVER_FILE_PATH"]
 TAKEOVER_CHANNEL_ID: int = int(environ["TAKEOVER_CHANNEL_ID"])
 TAKEOVER_GUILD_ID: int = int(environ["TAKEOVER_GUILD_ID"])
+TAKEOVER_COOLDOWN_DAYS: int = 7
 
 
 class TakeOverData(TypedDict):
     last_takeover: float  # unix timestamp (seconds)
     eligible_users: list[int]  # user ids in list
+    recent_winners: dict[str, int]  # user id -> day picked (in python ordinal form)
 
 
 def _is_role(target: object) -> bool:
@@ -70,11 +72,13 @@ class DailyTakeover(Cog):
         clean_data = TakeOverData(
             last_takeover=current_date.timestamp(),
             eligible_users=[],
+            recent_winners={},
         )
 
         if data is None:
             data = clean_data
             self._write_takeover_data(clean_data)
+        data.setdefault("recent_winners", {}) 
 
         self._data = data
         return data
@@ -97,10 +101,16 @@ class DailyTakeover(Cog):
             self.bot.get_guild(TAKEOVER_GUILD_ID)
             or await self.bot.fetch_guild(TAKEOVER_GUILD_ID)
         )
-        candidates = list(data["eligible_users"])
-        while len(candidates) > 0:
-            eligible_user = random.choice(candidates)
-            candidates.remove(eligible_user)
+        today = current_date.date().toordinal()
+        recent_winners = {
+            user: day
+            for user, day in data["recent_winners"].items()
+            if today - day <= TAKEOVER_COOLDOWN_DAYS
+        }
+        # random order, but recent winners go last (longest ago first) as a fallback
+        candidates = random.sample(data["eligible_users"], len(data["eligible_users"]))
+        candidates.sort(key=lambda user: recent_winners.get(str(user), 0))
+        for eligible_user in candidates:
             try:
                 eligible_member = (
                     guild.get_member(eligible_user)
@@ -137,11 +147,13 @@ class DailyTakeover(Cog):
 
         if eligible_member is not None:
             await channel.send(f"hello {eligible_member.mention}, you have access to this channel for twenty four (24)  hours, enjoy.")
+            recent_winners[str(eligible_member.id)] = today
 
         # only start the new day once the takeover went through, so a failure gets retried
         self._write_takeover_data(TakeOverData(
             last_takeover=current_date.timestamp(),
             eligible_users=[],
+            recent_winners=recent_winners,
         ))
 
     @Cog.listener("on_message")
