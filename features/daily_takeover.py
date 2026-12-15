@@ -1,14 +1,23 @@
 import datetime
 import json
 import logging
-from os import environ, replace
 import random
+from os import environ, replace
 from typing import TypedDict, cast
 
-from discord import HTTPException, Member, Message, Object, PermissionOverwrite, Role, TextChannel
+from discord import (
+    HTTPException,
+    Member,
+    Message,
+    Object,
+    PermissionOverwrite,
+    Role,
+    TextChannel,
+)
 from discord.ext.commands import Bot, Cog
 from discord.ext.tasks import loop
 
+import cache
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +75,7 @@ class DailyTakeover(Cog):
         except FileNotFoundError:
             pass
 
-        current_date = datetime.datetime.now(tz=datetime.timezone.utc)
+        current_date = datetime.datetime.now(tz=datetime.UTC)
         clean_data = TakeOverData(
             last_takeover=current_date.timestamp(),
             eligible_users=[],
@@ -82,10 +91,10 @@ class DailyTakeover(Cog):
     async def _check_takeover(self) -> None:
         data = self._get_takeover_data()
 
-        current_date = datetime.datetime.now(tz=datetime.timezone.utc)
+        current_date = datetime.datetime.now(tz=datetime.UTC)
         last_takeover_date = datetime.datetime.fromtimestamp(
             timestamp=data["last_takeover"],
-            tz=datetime.timezone.utc,
+            tz=datetime.UTC,
         )
 
         if last_takeover_date.date() == current_date.date():
@@ -98,9 +107,12 @@ class DailyTakeover(Cog):
             or await self.bot.fetch_guild(TAKEOVER_GUILD_ID)
         )
         candidates = list(data["eligible_users"])
+        blacklist = cache.get_blocked_ids()
         while len(candidates) > 0:
             eligible_user = random.choice(candidates)
             candidates.remove(eligible_user)
+            if eligible_user in blacklist:
+                continue
             try:
                 eligible_member = (
                     guild.get_member(eligible_user)
@@ -136,13 +148,15 @@ class DailyTakeover(Cog):
         await channel.edit(overwrites=overwrites)
 
         if eligible_member is not None:
-            await channel.send(f"hello {eligible_member.mention}, you have access to this channel for twenty four (24)  hours, enjoy.")
+            await channel.send(f"hello {eligible_member.mention}, you have access to this channel for twenty four (24) hours, enjoy.")
 
         # only start the new day once the takeover went through, so a failure gets retried
         self._write_takeover_data(TakeOverData(
             last_takeover=current_date.timestamp(),
             eligible_users=[],
         ))
+
+        cache.push_blocked_id(eligible_member.id)
 
     @Cog.listener("on_message")
     async def on_message(self, message: Message) -> None:

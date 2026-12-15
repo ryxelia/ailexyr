@@ -2,10 +2,9 @@ import asyncio
 from os import environ
 
 from discord import Intents, MemberCacheFlags
-from discord.utils import setup_logging
 from discord.ext.commands import Bot, when_mentioned
+from discord.utils import setup_logging
 from dotenv import load_dotenv
-
 
 load_dotenv()
 
