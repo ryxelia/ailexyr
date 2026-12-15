@@ -5,7 +5,7 @@ from os import environ, replace
 import random
 from typing import TypedDict, cast
 
-from discord import HTTPException, Member, Message, Object, PermissionOverwrite, Role, TextChannel
+from discord import Member, Message, NotFound, Object, PermissionOverwrite, Role, TextChannel
 from discord.ext.commands import Bot, Cog
 from discord.ext.tasks import loop
 
@@ -109,20 +109,27 @@ class DailyTakeover(Cog):
             self.bot.get_guild(TAKEOVER_GUILD_ID)
             or await self.bot.fetch_guild(TAKEOVER_GUILD_ID)
         )
-        candidates = [
+        # try everyone off cooldown first, then fall back to people on cooldown
+        fresh = [
             user_id for user_id in data["eligible_users"]
             if str(user_id) not in recent_winners
-        ] or list(data["eligible_users"])  # everyone on cooldown, allow repeats
-        while len(candidates) > 0:
-            eligible_user = random.choice(candidates)
-            candidates.remove(eligible_user)
+        ]
+        on_cooldown = [
+            user_id for user_id in data["eligible_users"]
+            if str(user_id) in recent_winners
+        ]
+        random.shuffle(fresh)
+        random.shuffle(on_cooldown)
+        for eligible_user in fresh + on_cooldown:
             try:
                 eligible_member = (
                     guild.get_member(eligible_user)
                     or await guild.fetch_member(eligible_user)
                 )
                 break
-            except HTTPException:
+            except NotFound:
+                # member left / was kicked; other errors (e.g. a Discord outage) abort the
+                # tick instead, so the takeover gets retried rather than run with no winner
                 continue
 
         channel = cast(TextChannel, (
@@ -151,7 +158,7 @@ class DailyTakeover(Cog):
         await channel.edit(overwrites=overwrites)
 
         if eligible_member is not None:
-            await channel.send(f"hello {eligible_member.mention}, you have access to this channel for twenty four (24)  hours, enjoy.")
+            await channel.send(f"hello {eligible_member.mention}, you have access to this channel for twenty four (24) hours, enjoy.")
             recent_winners[str(eligible_member.id)] = current_date.timestamp()
 
         # only start the new day once the takeover went through, so a failure gets retried
